@@ -108,17 +108,19 @@ create index if not exists messages_conversation_created_idx on public.messages(
 create index if not exists followups_due_idx on public.followups(status,due_at) where status='pending';
 create index if not exists appointments_org_start_idx on public.appointments(organization_id,starts_at);
 
--- This helper is intentionally narrowly scoped and not executable by anonymous users.
-create or replace function public.is_org_member(target_org uuid) returns boolean language sql stable security definer set search_path=public as $$
+-- Private helpers avoid recursive RLS evaluation without exposing privileged functions through the Data API.
+create schema if not exists private;
+create or replace function private.is_org_member(target_org uuid) returns boolean language sql stable security definer set search_path='' as $$
   select exists(select 1 from public.organization_members m where m.organization_id=target_org and m.user_id=(select auth.uid()) and m.is_active);
 $$;
-create or replace function public.has_org_role(target_org uuid, allowed public.member_role[]) returns boolean language sql stable security definer set search_path=public as $$
+create or replace function private.has_org_role(target_org uuid, allowed public.member_role[]) returns boolean language sql stable security definer set search_path='' as $$
   select exists(select 1 from public.organization_members m where m.organization_id=target_org and m.user_id=(select auth.uid()) and m.is_active and m.role=any(allowed));
 $$;
-revoke all on function public.is_org_member(uuid) from public;
-revoke all on function public.has_org_role(uuid,public.member_role[]) from public;
-grant execute on function public.is_org_member(uuid) to authenticated;
-grant execute on function public.has_org_role(uuid,public.member_role[]) to authenticated;
+revoke all on function private.is_org_member(uuid) from public;
+revoke all on function private.has_org_role(uuid,public.member_role[]) from public;
+grant usage on schema private to authenticated;
+grant execute on function private.is_org_member(uuid) to authenticated;
+grant execute on function private.has_org_role(uuid,public.member_role[]) to authenticated;
 
 alter table public.organizations enable row level security;
 alter table public.organization_members enable row level security;
@@ -133,14 +135,14 @@ alter table public.activities enable row level security;
 alter table public.webhook_events enable row level security;
 alter table public.integration_settings enable row level security;
 
-create policy "members view organizations" on public.organizations for select to authenticated using(public.is_org_member(id));
-create policy "members view memberships" on public.organization_members for select to authenticated using(user_id=(select auth.uid()) or public.is_org_member(organization_id));
-create policy "members manage memberships" on public.organization_members for all to authenticated using(public.has_org_role(organization_id,array['owner','admin']::public.member_role[])) with check(public.has_org_role(organization_id,array['owner','admin']::public.member_role[]));
+create policy "members view organizations" on public.organizations for select to authenticated using((select private.is_org_member(id)));
+create policy "members view memberships" on public.organization_members for select to authenticated using(user_id=(select auth.uid()) or (select private.is_org_member(organization_id)));
+create policy "members manage memberships" on public.organization_members for all to authenticated using((select private.has_org_role(organization_id,array['owner','admin']::public.member_role[]))) with check((select private.has_org_role(organization_id,array['owner','admin']::public.member_role[])));
 do $$ declare t text; begin foreach t in array array['contacts','properties','leads','conversations','messages','followups','appointments','activities'] loop
-  execute format('create policy "members access %s" on public.%I for all to authenticated using(public.is_org_member(organization_id)) with check(public.is_org_member(organization_id))',t,t);
+  execute format('create policy "members access %s" on public.%I for all to authenticated using((select private.is_org_member(organization_id))) with check((select private.is_org_member(organization_id)))',t,t);
 end loop; end $$;
-create policy "admins view webhook events" on public.webhook_events for select to authenticated using(organization_id is not null and public.has_org_role(organization_id,array['owner','admin']::public.member_role[]));
-create policy "admins manage integration settings" on public.integration_settings for all to authenticated using(public.has_org_role(organization_id,array['owner','admin']::public.member_role[])) with check(public.has_org_role(organization_id,array['owner','admin']::public.member_role[]));
+create policy "admins view webhook events" on public.webhook_events for select to authenticated using(organization_id is not null and (select private.has_org_role(organization_id,array['owner','admin']::public.member_role[])));
+create policy "admins manage integration settings" on public.integration_settings for all to authenticated using((select private.has_org_role(organization_id,array['owner','admin']::public.member_role[]))) with check((select private.has_org_role(organization_id,array['owner','admin']::public.member_role[])));
 
 grant usage on schema public to authenticated;
 grant select,insert,update,delete on public.organizations,public.organization_members,public.contacts,public.properties,public.leads,public.conversations,public.messages,public.followups,public.appointments,public.activities,public.integration_settings to authenticated;

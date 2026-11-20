@@ -1,0 +1,34 @@
+{
+  "name": "EstateFlow — WhatsApp Outbound Sender",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "estateflow-whatsapp-send", "responseMode": "onReceived", "options": {} },
+      "id": "5a7d85f3-f946-4450-8d0b-a7c4fc7f7f45",
+      "name": "Outbound request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ESTATEFLOW_APP_URL + '/api/internal/whatsapp/send' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-estateflow-internal-secret", "value": "={{ $env.ESTATEFLOW_N8N_SHARED_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "a9ea7ff3-9ce9-416f-a2bf-0a765ed2b37b",
+      "name": "Send through EstateFlow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0]
+    }
+  ],
+  "connections": { "Outbound request": { "main": [[{ "node": "Send through EstateFlow", "type": "main", "index": 0 }]] } },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "versionId": "1"
+}
