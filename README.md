@@ -1,72 +1,79 @@
-# Nestora — WhatsApp AI Real-Estate CRM
+# Nestora — WhatsApp AI Real-Estate Assistant
 
-Nestora turns WhatsApp chats into site visits. An AI concierge (n8n + OpenAI) qualifies buyers with buttons, shares listings with photos and books visits, while your team runs everything from a Next.js dashboard backed by Supabase.
+Customers message your WhatsApp number. An AI assistant answers them, shows properties with photos and books site visits. Your team watches and manages everything on a simple dashboard.
 
+---
+
+## Setup (step by step)
+
+You will need: a computer with **Node.js** installed (download from nodejs.org, version 22 or newer) and free accounts on **GitHub, Supabase, n8n, OpenAI and Meta (WhatsApp)**.
+
+### Step 1 — Download the project
+Open a terminal and run:
 ```
-WhatsApp (Meta Cloud API) ⇄ n8n workflows ⇄ Supabase (Postgres + Storage) ⇄ Dashboard (Next.js / vinext)
-```
-
-## Setup
-
-### 1. Prerequisites
-- Node.js `>=22.13`, npm, Git
-- A [Supabase](https://supabase.com) project
-- An [n8n](https://n8n.io) instance (cloud or self-hosted) with an OpenAI API key
-- A Meta developer app with the **WhatsApp** product (test phone number is fine) and a **permanent System User access token** (the 24-hour temporary token expires)
-
-### 2. Install and configure the app
-```bash
 git clone https://github.com/mohan223311/nestora-whatsapp-ai-crm.git
 cd nestora-whatsapp-ai-crm
 npm install
-cp .env.example .env.local     # then fill in the values below
 ```
 
-| Variable | What it is |
+### Step 2 — Add your API keys
+1. In the project folder, find the file named **`.env.example`**.
+2. Make a copy of it and name the copy **`.env.local`**.
+3. Open `.env.local` and paste your own value after each `=` sign:
+
+| Line in the file | Where to get it |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase project URL and publishable (anon) key |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Same URL plus the **service-role** key (server only, never expose) |
-| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_API_VERSION` | Meta WhatsApp Cloud API details (`v22.0`) |
-| `META_APP_SECRET`, `META_VERIFY_TOKEN` | Meta app secret and a verify token you choose |
-| `N8N_BASE_URL` | Your n8n URL, e.g. `https://your-n8n.example.com` |
-| `N8N_WEBHOOK_SHARED_SECRET` | Random string; must equal the secret inside the *Dashboard Send* workflow |
-| `DASHBOARD_ALLOWED_EMAILS` | Comma-separated staff emails allowed into the dashboard |
-| `ESTATEFLOW_ORG_ID` | Organization UUID used for all rows (default is in the migrations) |
+| `SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API → *Project URL* |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API → *anon / publishable key* |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API → *service_role key* (keep secret) |
+| `WHATSAPP_ACCESS_TOKEN` | Meta for Developers → your app → WhatsApp → API Setup (use a *permanent* token) |
+| `WHATSAPP_PHONE_NUMBER_ID` | Same page, under your test or business number |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Same page, "WhatsApp Business Account ID" |
+| `META_APP_SECRET` | Meta for Developers → App settings → Basic → *App secret* |
+| `META_VERIFY_TOKEN` | Any word you make up (you will reuse it in Step 5) |
+| `N8N_BASE_URL` | **Your n8n workflow URL**, for example `https://your-name.app.n8n.cloud` (no slash at the end) |
+| `N8N_WEBHOOK_SHARED_SECRET` | Any long random password you make up (you will reuse it in Step 4) |
+| `DASHBOARD_ALLOWED_EMAILS` | Email addresses of people allowed to open the dashboard, separated by commas |
 
-### 3. Create the database
-Run every file in `supabase/migrations/` **in filename order** in the Supabase **SQL Editor** (or `supabase db push` if you use the CLI). This creates the tables, grants, 16 demo listings with photos, visit-slot rules, team members and follow-up sequences.
+> Never share or upload `.env.local`. It holds your private keys and is already excluded from GitHub.
 
-### 4. Set up n8n
-1. Create credentials: **Supabase** (project URL + service-role key), **WhatsApp API** (access token + business account ID), **WhatsApp Trigger OAuth** (Meta app ID + secret), **OpenAI**.
-2. Build the workflows from `n8n/workflows/sdk/` (see [n8n/README.md](n8n/README.md)): AI WhatsApp Agent, Follow-up Scheduler (hourly), Dashboard Send, Daily Digest, Error Alert and Visit Slots Tool. Assign credentials, set the Agent/Scheduler/Digest **Error workflow** to *Error Alert*, then publish.
-3. In *Dashboard Send*, set the shared secret to the value of `N8N_WEBHOOK_SHARED_SECRET`.
-4. In Meta → WhatsApp → Configuration, set the webhook callback to the URL shown on the **WhatsApp Trigger** node and subscribe to `messages`.
+### Step 3 — Create the database (Supabase)
+1. Open your Supabase project → **SQL Editor**.
+2. Open each file inside the folder **`supabase/migrations/`**, one by one **in name order** (the numbers at the start of the names go from small to big).
+3. Paste the file's contents into the SQL Editor and click **Run**. Repeat for every file.
 
-### 5. Run
-```bash
-npm run dev          # http://localhost:5173
+This creates all the tables and also adds sample properties with photos.
+
+### Step 4 — Set up the AI workflows (n8n)
+1. In n8n, click **Credentials → Add** and create four of them: **Supabase**, **WhatsApp**, **WhatsApp Trigger** and **OpenAI** (paste the same keys as above).
+2. Add the six workflows from the folder **`n8n/workflows/`** (see [n8n/README.md](n8n/README.md) for the list) and choose your credentials in each one.
+3. Open the workflow called **Dashboard Send** and put the same password you chose for `N8N_WEBHOOK_SHARED_SECRET` in its secret check.
+4. Switch every workflow to **Published / Active**.
+5. Copy your n8n address (the part before `/workflow/...` in your browser) into `N8N_BASE_URL` in `.env.local`.
+
+### Step 5 — Connect WhatsApp to n8n
+1. In n8n, open the workflow **AI WhatsApp Agent** and click the **WhatsApp Trigger** box. Copy the **Production URL** it shows.
+2. In Meta for Developers → your app → **WhatsApp → Configuration**, paste that URL as the **Callback URL**, enter your `META_VERIFY_TOKEN` as the verify token, and tick **messages**.
+
+### Step 6 — Start the dashboard
 ```
-Open `/signin-with-chatgpt?return_to=/` to sign in with the local mock user (`seedy@sites.test`; add it to `DASHBOARD_ALLOWED_EMAILS` if you restrict access).
-
-Optional demo data (fictional people with fake `91 0000…` numbers that can never be messaged):
-```bash
-node scripts/seed-demo.mjs           # seed
-node scripts/seed-demo.mjs --reset   # wipe demo data and re-seed
+npm run dev
 ```
+Open **http://localhost:5173** in your browser and sign in through `http://localhost:5173/signin-with-chatgpt?return_to=/`.
 
-### 6. Try it
-- Send "Hi" to your WhatsApp test number: the bot replies with Buy / Rent / Invest buttons.
-- Open **Chats** in the dashboard to watch the conversation, reply as a human (this pauses the AI) or attach an image.
-- WhatsApp only accepts free-form text and images within 24 hours of the customer's last message.
-
-### Checks and build
-```bash
-npx tsc --noEmit && npm run lint && npm run build
+Want sample customers so the dashboard doesn't look empty? Run once:
 ```
+node scripts/seed-demo.mjs
+```
+(They are fictional and can never receive real messages.)
 
-### Security notes
-- Never commit `.env*`; the service-role key and WhatsApp token are server-only.
-- Rotate any key that has been pasted into chats or logs.
+### Step 7 — Test it
+1. From your phone, send **"Hi"** to your WhatsApp number. The assistant should reply with buttons.
+2. Open the **Chats** page on the dashboard to see the conversation. You can type a reply or attach a photo.
+
+**Good to know:** WhatsApp only lets you send free-typed messages and photos within 24 hours after the customer last wrote to you.
+
+**Stuck?** Check that every key in `.env.local` is filled in, every n8n workflow is Active, and that you restarted `npm run dev` after editing `.env.local`.
 
 ---
 
