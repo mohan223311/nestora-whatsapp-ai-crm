@@ -1,4 +1,76 @@
-# vinext-starter
+# Nestora — WhatsApp AI Real-Estate CRM
+
+Nestora turns WhatsApp chats into site visits. An AI concierge (n8n + OpenAI) qualifies buyers with buttons, shares listings with photos and books visits, while your team runs everything from a Next.js dashboard backed by Supabase.
+
+```
+WhatsApp (Meta Cloud API) ⇄ n8n workflows ⇄ Supabase (Postgres + Storage) ⇄ Dashboard (Next.js / vinext)
+```
+
+## Setup
+
+### 1. Prerequisites
+- Node.js `>=22.13`, npm, Git
+- A [Supabase](https://supabase.com) project
+- An [n8n](https://n8n.io) instance (cloud or self-hosted) with an OpenAI API key
+- A Meta developer app with the **WhatsApp** product (test phone number is fine) and a **permanent System User access token** (the 24-hour temporary token expires)
+
+### 2. Install and configure the app
+```bash
+git clone https://github.com/mohan223311/nestora-whatsapp-ai-crm.git
+cd nestora-whatsapp-ai-crm
+npm install
+cp .env.example .env.local     # then fill in the values below
+```
+
+| Variable | What it is |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase project URL and publishable (anon) key |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Same URL plus the **service-role** key (server only, never expose) |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_API_VERSION` | Meta WhatsApp Cloud API details (`v22.0`) |
+| `META_APP_SECRET`, `META_VERIFY_TOKEN` | Meta app secret and a verify token you choose |
+| `N8N_BASE_URL` | Your n8n URL, e.g. `https://your-n8n.example.com` |
+| `N8N_WEBHOOK_SHARED_SECRET` | Random string; must equal the secret inside the *Dashboard Send* workflow |
+| `DASHBOARD_ALLOWED_EMAILS` | Comma-separated staff emails allowed into the dashboard |
+| `ESTATEFLOW_ORG_ID` | Organization UUID used for all rows (default is in the migrations) |
+
+### 3. Create the database
+Run every file in `supabase/migrations/` **in filename order** in the Supabase **SQL Editor** (or `supabase db push` if you use the CLI). This creates the tables, grants, 16 demo listings with photos, visit-slot rules, team members and follow-up sequences.
+
+### 4. Set up n8n
+1. Create credentials: **Supabase** (project URL + service-role key), **WhatsApp API** (access token + business account ID), **WhatsApp Trigger OAuth** (Meta app ID + secret), **OpenAI**.
+2. Build the workflows from `n8n/workflows/sdk/` (see [n8n/README.md](n8n/README.md)): AI WhatsApp Agent, Follow-up Scheduler (hourly), Dashboard Send, Daily Digest, Error Alert and Visit Slots Tool. Assign credentials, set the Agent/Scheduler/Digest **Error workflow** to *Error Alert*, then publish.
+3. In *Dashboard Send*, set the shared secret to the value of `N8N_WEBHOOK_SHARED_SECRET`.
+4. In Meta → WhatsApp → Configuration, set the webhook callback to the URL shown on the **WhatsApp Trigger** node and subscribe to `messages`.
+
+### 5. Run
+```bash
+npm run dev          # http://localhost:5173
+```
+Open `/signin-with-chatgpt?return_to=/` to sign in with the local mock user (`seedy@sites.test`; add it to `DASHBOARD_ALLOWED_EMAILS` if you restrict access).
+
+Optional demo data (fictional people with fake `91 0000…` numbers that can never be messaged):
+```bash
+node scripts/seed-demo.mjs           # seed
+node scripts/seed-demo.mjs --reset   # wipe demo data and re-seed
+```
+
+### 6. Try it
+- Send "Hi" to your WhatsApp test number: the bot replies with Buy / Rent / Invest buttons.
+- Open **Chats** in the dashboard to watch the conversation, reply as a human (this pauses the AI) or attach an image.
+- WhatsApp only accepts free-form text and images within 24 hours of the customer's last message.
+
+### Checks and build
+```bash
+npx tsc --noEmit && npm run lint && npm run build
+```
+
+### Security notes
+- Never commit `.env*`; the service-role key and WhatsApp token are server-only.
+- Rotate any key that has been pasted into chats or logs.
+
+---
+
+## Platform notes (vinext starter)
 
 A clean full-stack starter running on [vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and Drizzle support.
 
