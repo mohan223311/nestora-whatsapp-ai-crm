@@ -1,5 +1,6 @@
 type WhatsAppMessage =
   | { kind: "text"; text: string }
+  | { kind: "image"; link: string; caption?: string }
   | { kind: "template"; templateName: string; languageCode: string; components?: unknown[] };
 
 function config() {
@@ -14,6 +15,8 @@ export async function sendWhatsAppMessage(phoneNumberId: string, toWaId: string,
   const { accessToken, apiVersion } = config();
   const payload = message.kind === "text"
     ? { messaging_product: "whatsapp", to: toWaId, type: "text", text: { body: message.text } }
+    : message.kind === "image"
+    ? { messaging_product: "whatsapp", to: toWaId, type: "image", image: message.caption ? { link: message.link, caption: message.caption } : { link: message.link } }
     : { messaging_product: "whatsapp", to: toWaId, type: "template", template: { name: message.templateName, language: { code: message.languageCode }, components: message.components ?? [] } };
   const response = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
     method: "POST",
