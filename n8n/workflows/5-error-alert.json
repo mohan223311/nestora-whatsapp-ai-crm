@@ -1,0 +1,69 @@
+{
+  "name": "EstateFlow — Error Alert",
+  "nodes": [
+    {
+      "id": "7f8224a0-9f3c-4ccc-a466-b4d1382f9b92",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ff1b3f0d-2a4c-4404-81e9-0a610fd65b90",
+      "name": "Log Workflow Error",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "tableId": "activities",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "organization_id",
+              "fieldValue": "a14997e9-f623-40ca-85fa-8bf8437218ec"
+            },
+            {
+              "fieldId": "actor_type",
+              "fieldValue": "system"
+            },
+            {
+              "fieldId": "activity_type",
+              "fieldValue": "workflow_error"
+            },
+            {
+              "fieldId": "summary",
+              "fieldValue": "={{ ('Workflow \"' + $json.workflow.name + '\" failed at node \"' + ($json.execution.lastNodeExecuted || 'unknown') + '\": ' + ($json.execution.error?.message || 'unknown error')).slice(0, 400) }}"
+            },
+            {
+              "fieldId": "metadata",
+              "fieldValue": "={{ JSON.stringify({ execution_id: $json.execution.id, workflow_id: $json.workflow.id }) }}"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log Workflow Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

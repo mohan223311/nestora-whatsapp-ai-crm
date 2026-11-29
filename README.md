@@ -45,11 +45,21 @@ npm install
 This creates all the tables and also adds sample properties with photos.
 
 ### Step 4 — Set up the AI workflows (n8n)
-1. In n8n, click **Credentials → Add** and create four of them: **Supabase**, **WhatsApp**, **WhatsApp Trigger** and **OpenAI** (paste the same keys as above).
-2. Add the six workflows from the folder **`n8n/workflows/`** (see [n8n/README.md](n8n/README.md) for the list) and choose your credentials in each one.
-3. Open the workflow called **Dashboard Send** and put the same password you chose for `N8N_WEBHOOK_SHARED_SECRET` in its secret check.
-4. Switch every workflow to **Published / Active**.
-5. Copy your n8n address (the part before `/workflow/...` in your browser) into `N8N_BASE_URL` in `.env.local`.
+The ready-made workflows are the six `.json` files in the folder **`n8n/workflows/`**.
+
+1. In n8n, click **Credentials → Add** and create four: **Supabase**, **WhatsApp**, **WhatsApp Trigger** and **OpenAI** (use the same keys as in Step 2).
+2. Import the workflows **in this order**: in n8n click **Workflows → Add workflow → ⋯ menu → Import from file**, and pick each file:
+   1. `6-visit-slots-tool.json`
+   2. `5-error-alert.json`
+   3. `1-ai-whatsapp-agent.json`
+   4. `2-followup-scheduler.json`
+   5. `3-dashboard-send.json`
+   6. `4-daily-digest.json`
+3. In each imported workflow, click every node showing a red warning and choose your credential from the drop-down.
+4. In **AI WhatsApp Agent**, click the **get_visit_slots** box and choose the *Visit Slots Tool* workflow. In the Agent, Follow-up Scheduler and Daily Digest, open **Settings** (⋯ menu) and set **Error workflow** to *Error Alert*.
+5. In **Dashboard Send**, open the box named **Check Request** and replace `CHANGE_ME_SAME_AS_N8N_WEBHOOK_SHARED_SECRET` with the password you chose for `N8N_WEBHOOK_SHARED_SECRET`.
+6. Switch every workflow to **Published / Active**.
+7. Copy your n8n address (everything before `/workflow/...` in your browser bar) into `N8N_BASE_URL` in `.env.local`.
 
 ### Step 5 — Connect WhatsApp to n8n
 1. In n8n, open the workflow **AI WhatsApp Agent** and click the **WhatsApp Trigger** box. Copy the **Production URL** it shows.

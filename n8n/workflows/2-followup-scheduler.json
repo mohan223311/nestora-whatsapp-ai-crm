@@ -1,0 +1,450 @@
+{
+  "name": "EstateFlow — Follow-up Scheduler",
+  "nodes": [
+    {
+      "id": "3a3147be-7742-44e7-8b50-78fe713624e9",
+      "name": "Get Due Follow-ups",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "followups",
+        "limit": 20,
+        "orderBy": "due_at.asc",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "organization_id",
+              "condition": "eq",
+              "keyValue": "a14997e9-f623-40ca-85fa-8bf8437218ec"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pending"
+            },
+            {
+              "keyName": "due_at",
+              "condition": "lte",
+              "keyValue": "={{ $now.toUTC().toISO() }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d19dc579-dafa-4f7d-97b7-16e569146b9c",
+      "name": "Claim Follow-up",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "operation": "update",
+        "tableId": "followups",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pending"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "processing"
+            },
+            {
+              "fieldId": "attempts",
+              "fieldValue": "={{ ($json.attempts || 0) + 1 }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "35ec6aa0-b749-49bd-b89d-96fb9958eaba",
+      "name": "Get Contact",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "contacts",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.contact_id }}"
+            },
+            {
+              "keyName": "organization_id",
+              "condition": "eq",
+              "keyValue": "a14997e9-f623-40ca-85fa-8bf8437218ec"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "64f0e66f-48ee-4598-b432-f7034b98a8bc",
+      "name": "Latest Inbound Message",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "messages",
+        "limit": 1,
+        "orderBy": "created_at.desc",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "organization_id",
+              "condition": "eq",
+              "keyValue": "a14997e9-f623-40ca-85fa-8bf8437218ec"
+            },
+            {
+              "keyName": "contact_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "direction",
+              "condition": "eq",
+              "keyValue": "inbound"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5c657e20-da55-43b7-9aff-46c9858cb1f8",
+      "name": "Check Eligibility",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "jsCode": "const fu = $('Claim Follow-up').item.json;\nconst contact = $('Get Contact').item.json;\nconst last = $input.item.json;\nlet skip = null;\nif (!contact.id) skip = 'contact_missing';\nelse if (contact.source === 'demo') skip = 'demo_contact';\nelse if (contact.do_not_contact || contact.consent_status === 'opted_out') skip = 'opted_out';\nelse if (fu.sequence_id && last.created_at && new Date(last.created_at).getTime() > new Date(fu.created_at).getTime() + 3600000) skip = 'customer_replied';\n// Testing mode: no 24h-window pre-check. WhatsApp rejects out-of-window free text and the error is stored on the follow-up.\nconst first = (contact.full_name || '').split(' ')[0];\nconst generic = 'Hi' + (first ? ' ' + first : '') + ', just following up on your property enquiry. Let us know if you would like to continue or arrange a site visit.';\nconst text = fu.message ? String(fu.message).replace(/\\{\\{\\s*name\\s*\\}\\}/gi, first || 'there') : generic;\nreturn { json: { followup_id: fu.id, organization_id: fu.organization_id, wa_id: contact.wa_id, skip_reason: skip, eligible: !skip, text } };"
+      }
+    },
+    {
+      "id": "b0ffd827-227d-40fa-8291-44af65570fc9",
+      "name": "Eligible?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.eligible }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "92d88f36-327f-4c68-a577-f100b0c2a984",
+      "name": "Send Follow-up",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "1384122808127916",
+        "recipientPhoneNumber": "={{ $json.wa_id }}",
+        "textBody": "={{ $json.text }}",
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "8c5f009d-eb33-45ae-9b86-9f28bce7cf17",
+      "name": "Mark Skipped",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        192
+      ],
+      "parameters": {
+        "operation": "update",
+        "tableId": "followups",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.followup_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "cancelled"
+            },
+            {
+              "fieldId": "last_error",
+              "fieldValue": "={{ $json.skip_reason }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3f855ad4-b1f5-4f3a-8fe8-dafc4c3f79dd",
+      "name": "Mark Completed",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "operation": "update",
+        "tableId": "followups",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Eligibility').item.json.followup_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "completed"
+            },
+            {
+              "fieldId": "completed_at",
+              "fieldValue": "={{ $now.toUTC().toISO() }}"
+            }
+          ]
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "3c5511ad-326a-438a-b97f-a7255bd4333c",
+      "name": "Mark Failed",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "operation": "update",
+        "tableId": "followups",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Eligibility').item.json.followup_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "failed"
+            },
+            {
+              "fieldId": "last_error",
+              "fieldValue": "={{ ($json.error && ($json.error.message || $json.error.description) ? String($json.error.message || $json.error.description) : 'whatsapp_send_failed').slice(0, 250) }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7454aae1-702d-4858-80ef-db539ee5cd98",
+      "name": "Every Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Get Due Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Claim Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Get Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Contact": {
+      "main": [
+        [
+          {
+            "node": "Latest Inbound Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest Inbound Message": {
+      "main": [
+        [
+          {
+            "node": "Check Eligibility",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Eligibility": {
+      "main": [
+        [
+          {
+            "node": "Eligible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eligible?": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Mark Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Completed": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Hour": {
+      "main": [
+        [
+          {
+            "node": "Get Due Follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

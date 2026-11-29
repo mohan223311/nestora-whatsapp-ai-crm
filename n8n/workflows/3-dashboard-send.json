@@ -1,0 +1,230 @@
+{
+  "name": "EstateFlow — Dashboard Send",
+  "nodes": [
+    {
+      "id": "9528b5a8-b18f-4480-9efa-a400374a62ea",
+      "name": "Dashboard Send Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "estateflow-dashboard-send",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "dd4dbeb3-e8f3-404d-bfa2-cd58cd8bca62"
+    },
+    {
+      "id": "e7b9d6b0-16d6-45c8-8919-fc6021fb571d",
+      "name": "Check Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "jsCode": "const SECRET = 'CHANGE_ME_SAME_AS_N8N_WEBHOOK_SHARED_SECRET';\nconst h = $json.headers || {};\nif (h['x-estateflow-secret'] !== SECRET) return [{ json: { ok: false, status: 401, error: 'unauthorized' } }];\nconst b = $json.body || {};\nconst to = String(b.to || '').replace(/\\D/g, '');\nconst text = String(b.text || '').trim();\nif (to.length < 8 || to.length > 15 || !text || text.length > 1500) return [{ json: { ok: false, status: 400, error: 'invalid input' } }];\nreturn [{ json: { ok: true, to, text } }];"
+      }
+    },
+    {
+      "id": "c62d26ae-434b-4a6b-8f06-63d3224661c4",
+      "name": "Request OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "d5671926-91eb-4063-8355-ac5f43bf7ece",
+      "name": "Build Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b = $('Dashboard Send Webhook').first().json.body || {};\nconst to = $json.to;\nlet payload;\nif (b.kind === 'image') {\n  const link = String(b.imageUrl || '');\n  const caption = String(b.caption || '').trim().slice(0, 1000);\n  payload = /^https:\\/\\//.test(link)\n    ? { messaging_product: 'whatsapp', to, type: 'image', image: caption ? { link, caption } : { link } }\n    : {};\n} else {\n  payload = { messaging_product: 'whatsapp', to, type: 'text', text: { body: $json.text } };\n}\nreturn [{ json: { payload } }];"
+      }
+    },
+    {
+      "id": "d5b6f9dc-cd4c-4f8b-be28-93f2bd9470ea",
+      "name": "Respond Rejected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error }) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "id": "71546e02-6737-4d94-94fc-289e91ae0b10",
+      "name": "Send via Graph API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v22.0/1384122808127916/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 25000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "f74437e6-3adc-42a6-add7-f352c485e407",
+      "name": "Shape Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json || {};\nconst id = r.messages && r.messages[0] && r.messages[0].id;\nif (id) return [{ json: { ok: true, status: 200, messageId: id } }];\nconst m = (r.error && (r.error.error_user_msg || r.error.message)) || 'WhatsApp send failed';\nreturn [{ json: { ok: false, status: 502, error: String(m).slice(0, 300), code: r.error && r.error.code ? r.error.code : null } }];"
+      }
+    },
+    {
+      "id": "a19da604-991f-49ad-9231-1a518cf2cf5f",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Dashboard Send Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Request": {
+      "main": [
+        [
+          {
+            "node": "Request OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request OK?": {
+      "main": [
+        [
+          {
+            "node": "Build Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Message": {
+      "main": [
+        [
+          {
+            "node": "Send via Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send via Graph API": {
+      "main": [
+        [
+          {
+            "node": "Shape Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Result": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
